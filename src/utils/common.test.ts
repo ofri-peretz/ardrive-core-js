@@ -174,6 +174,13 @@ describe('The backupWallet function ', () => {
 		expect(readFileSync(file, 'utf8')).to.equal('old');
 	});
 
+	it('keeps the existing backup when the private key cannot be read', () => {
+		const file = join(dir, 'ArDrive_Backup_owner.json');
+		writeFileSync(file, 'old');
+		expect(backupWallet(dir, {} as never, 'owner')).to.equal('Error');
+		expect(readFileSync(file, 'utf8')).to.equal('old');
+	});
+
 	it('writes the complete private key when the system accepts only part of a write', () => {
 		const write = fs.writeSync;
 		const partial = stub(fs, 'writeSync').callsFake(((fd: number, data: string | Buffer, offset = 0) => {
@@ -182,6 +189,7 @@ describe('The backupWallet function ', () => {
 		}) as never);
 		try {
 			expect(backupWallet(dir, wallet, 'owner')).to.equal('Success!');
+			expect(partial.callCount).to.be.greaterThan(1);
 		} finally {
 			partial.restore();
 		}
