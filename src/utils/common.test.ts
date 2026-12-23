@@ -1,4 +1,6 @@
 import { expect } from 'chai';
+import fs from 'fs';
+import { stub } from 'sinon';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -158,5 +160,31 @@ describe('The backupWallet function ', () => {
 		expect(backupWallet(dir, wallet, 'owner')).to.equal('Success!');
 		expect(statSync(file).mode & 0o777).to.equal(0o600);
 		expect(JSON.parse(readFileSync(file, 'utf8'))).to.deep.equal(jwk);
+	});
+
+	it('keeps the existing backup when its permissions cannot be restricted', () => {
+		const file = join(dir, 'ArDrive_Backup_owner.json');
+		writeFileSync(file, 'old');
+		const fchmod = stub(fs, 'fchmodSync').throws(new Error('EPERM'));
+		try {
+			expect(backupWallet(dir, wallet, 'owner')).to.equal('Error');
+		} finally {
+			fchmod.restore();
+		}
+		expect(readFileSync(file, 'utf8')).to.equal('old');
+	});
+
+	it('writes the complete private key when the system accepts only part of a write', () => {
+		const write = fs.writeSync;
+		const partial = stub(fs, 'writeSync').callsFake(((fd: number, data: string | Buffer, offset = 0) => {
+			const bytes = Buffer.from(data as string);
+			return write(fd, bytes, offset, Math.min(10, bytes.length - offset));
+		}) as never);
+		try {
+			expect(backupWallet(dir, wallet, 'owner')).to.equal('Success!');
+		} finally {
+			partial.restore();
+		}
+		expect(JSON.parse(readFileSync(join(dir, 'ArDrive_Backup_owner.json'), 'utf8'))).to.deep.equal(jwk);
 	});
 });

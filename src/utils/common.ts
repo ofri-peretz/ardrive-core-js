@@ -169,10 +169,12 @@ export function backupWallet(backupWalletPath: string, wallet: Wallet, owner: st
 		const backupWalletFile = path.join(backupWalletPath, backupFileName);
 		console.log('Writing your ArDrive Wallet backup to %s', backupWalletFile);
 		// `mode` only applies when the file is created, so restrict an existing backup through the descriptor before the key is written.
-		const fd = fs.openSync(backupWalletFile, 'w', 0o600);
+		// Truncate only after that, so a failed permission change leaves the existing backup intact.
+		const fd = fs.openSync(backupWalletFile, fs.constants.O_WRONLY | fs.constants.O_CREAT, 0o600);
 		try {
 			fs.fchmodSync(fd, 0o600);
-			fs.writeSync(fd, JSON.stringify((wallet as JWKWallet).getPrivateKey()));
+			fs.ftruncateSync(fd, 0);
+			fs.writeFileSync(fd, JSON.stringify((wallet as JWKWallet).getPrivateKey()));
 		} finally {
 			fs.closeSync(fd);
 		}
